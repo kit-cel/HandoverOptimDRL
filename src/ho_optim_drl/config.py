@@ -67,6 +67,10 @@ class Config:
     train_shuffle_bs: bool = True  # Shuffle the BS indices in each episode
     two_phase_training: bool = True  # Phase 1: end episodes on RLF only; phase 2: also on PP
 
+    # Held-out test traces: at the training speeds, traces with uid % holdout_mod == 0
+    # are never trained on (0 disables the split)
+    holdout_mod: int = 4
+
     def update(self, config_dict: dict):
         """
         Update the configuration with values from a dictionary.

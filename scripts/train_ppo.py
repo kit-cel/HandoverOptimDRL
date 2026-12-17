@@ -82,8 +82,12 @@ def train_ppo(root_path: str):
 
     # Speed filter
     use_speed_list = [30, 50]
-    rsrp_files, sinr_files, _ = ut.filenames_speed_filter(
+    rsrp_files, sinr_files, speeds = ut.filenames_speed_filter(
         rsrp_files, sinr_files, use_speed_list
+    )
+    # Never train on the held-out test traces
+    rsrp_files, sinr_files, _ = ut.holdout_filter(
+        rsrp_files, sinr_files, speeds, config.holdout_mod, keep="train"
     )
 
     # Load all datasets

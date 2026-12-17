@@ -28,6 +28,10 @@ def main(root_path: str) -> int:
     rsrp_files, sinr_files, speeds = ut.filenames_speed_filter(
         rsrp_files, sinr_files, use_speed_list
     )
+    # Evaluate on held-out test traces only
+    rsrp_files, sinr_files, speeds = ut.holdout_filter(
+        rsrp_files, sinr_files, speeds, config.holdout_mod, keep="test"
+    )
 
     # Load all datasets
     rsrp_list = []
