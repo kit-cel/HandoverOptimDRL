@@ -7,6 +7,7 @@ import os
 from rl_zoo3 import linear_schedule
 from stable_baselines3.common.env_checker import check_env
 from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
 import torch
 import wandb
 
@@ -31,6 +32,25 @@ def get_sweep_config():
             "rew_const": {"values": [0.8, 0.9, 1.0]},
         },
     }
+
+
+class TwoPhaseCallback(BaseCallback):
+    """Two-phase training (Sec. IV-E): in phase 1 episodes end only on RLF,
+    in phase 2 (from switch_step on) they also end on PP."""
+
+    def __init__(self, switch_step: int):
+        super().__init__()
+        self.switch_step = switch_step
+        self.switched = False
+
+    def _on_training_start(self) -> None:
+        self.training_env.set_attr("terminate_on_pp", False)
+
+    def _on_step(self) -> bool:
+        if not self.switched and self.num_timesteps >= self.switch_step:
+            self.training_env.set_attr("terminate_on_pp", True)
+            self.switched = True
+        return True
 
 
 def main(root_path: str) -> int:
@@ -62,8 +82,12 @@ def train_ppo(root_path: str):
 
     # Speed filter
     use_speed_list = [30, 50]
-    rsrp_files, sinr_files, _ = ut.filenames_speed_filter(
+    rsrp_files, sinr_files, speeds = ut.filenames_speed_filter(
         rsrp_files, sinr_files, use_speed_list
+    )
+    # Never train on the held-out test traces
+    rsrp_files, sinr_files, _ = ut.holdout_filter(
+        rsrp_files, sinr_files, speeds, config.holdout_mod, keep="train"
     )
 
     # Load all datasets
@@ -138,10 +162,17 @@ def train_ppo(root_path: str):
         tensorboard_log=tensorboard_log_dir,
         device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
     )
-    if SAVE_MODEL:
-        model.save(model_dir)
+    callback = (
+        TwoPhaseCallback(config.n_steps_total // 2)
+        if config.two_phase_training
+        else None
+    )
+    model.learn(
+        total_timesteps=config.n_steps_total, progress_bar=True, callback=callback
+    )
 
-    model.learn(total_timesteps=config.n_steps_total, progress_bar=True)
+    if SAVE_MODEL:  # Save the trained model (previously saved before training)
+        model.save(model_dir)
 
     if config.use_wandb:
         wandb.finish()

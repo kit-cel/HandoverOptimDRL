@@ -9,6 +9,51 @@ import numpy as np
 import pandas as pd
 
 
+TRAIN_SPEEDS = (30, 50)  # Speeds in km/h used for training (Sec. V)
+
+
+def holdout_filter(
+    rsrp_filenames: list[str],
+    sinr_filenames: list[str],
+    speeds: list[int],
+    holdout_mod: int,
+    keep: str,
+) -> tuple[list[str], list[str], list[int]]:
+    """
+    Split traces into training traces and held-out test traces.
+
+    A trace at a training speed (TRAIN_SPEEDS) is held out if its uid % holdout_mod == 0.
+    Traces at other speeds are never trained on and always count as test traces.
+
+    Parameters
+    ----------
+    rsrp_filenames, sinr_filenames : list[str]
+        Filenames as returned by filenames_speed_filter.
+    speeds : list[int]
+        Speed of each trace.
+    holdout_mod : int
+        Hold out every holdout_mod-th trace; 0 disables the split.
+    keep : str
+        "train" returns the training traces, "test" the held-out traces.
+
+    Returns
+    -------
+    tuple[list[str], list[str], list[int]]
+        Kept RSRP filenames, SINR filenames, and speeds.
+    """
+    if holdout_mod <= 0:
+        return rsrp_filenames, sinr_filenames, speeds
+    out: tuple[list[str], list[str], list[int]] = ([], [], [])
+    for rf, sf, sp in zip(rsrp_filenames, sinr_filenames, speeds):
+        uid = int(re.search(r"_(\d+)\.mat$", rf).group(1))
+        is_test = (sp not in TRAIN_SPEEDS) or (uid % holdout_mod == 0)
+        if (keep == "test") == is_test:
+            out[0].append(rf)
+            out[1].append(sf)
+            out[2].append(sp)
+    return out
+
+
 def filenames_speed_filter(
     rsrp_filenames: list[str],
     sinr_filenames: list[str],

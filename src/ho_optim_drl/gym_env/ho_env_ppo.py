@@ -43,10 +43,14 @@ class HandoverEnvPPO(gym.Env):
 
         self.ho_procedure = HOProcedurePPO(self.config)
 
-        # Data loader
-        self.rsrp_list = rsrp_list
-        self.sinr_list = sinr_list
-        self.sinr_norm_list = sinr_norm_list
+        # Data loader (working copies; BS indices are shuffled per training episode)
+        self.rsrp_list = list(rsrp_list)
+        self.sinr_list = list(sinr_list)
+        self.sinr_norm_list = list(sinr_norm_list)
+        # Unshuffled originals
+        self._rsrp_orig = list(rsrp_list)
+        self._sinr_orig = list(sinr_list)
+        self._sinr_norm_orig = list(sinr_norm_list)
 
         # Environment parameters
         self.n_datasets = len(rsrp_list)
@@ -113,6 +117,10 @@ class HandoverEnvPPO(gym.Env):
         """
         self.test_mode_on = test_mode_on
         if self.test_mode_on:
+            # Evaluate on the original, unshuffled traces
+            self.rsrp_list = list(self._rsrp_orig)
+            self.sinr_list = list(self._sinr_orig)
+            self.sinr_norm_list = list(self._sinr_norm_orig)
             self.terminate_on_pp = False
             self.terminate_on_rlf = False
         else:
@@ -131,7 +139,7 @@ class HandoverEnvPPO(gym.Env):
         Parameters
         ----------
         seed : int, optional
-            Random seed, by default None (not used).
+            Random seed for the episode's trace and BS order, by default None.
         options : dict, optional
             Options for the reset, by default None (not used).
 
@@ -143,7 +151,22 @@ class HandoverEnvPPO(gym.Env):
         # Observations, flags, etc.
         self.s_action = []
 
-        super().reset()
+        super().reset(seed=seed)
+
+        # Training: a random trace and a random BS order in each episode (Sec. IV-E)
+        if not self.test_mode_on:
+            if self.config.train_random_dataset:
+                # Set directly: set_dataset_idx() itself calls reset()
+                self.dataset_idx = int(self.np_random.integers(self.n_datasets))
+                self.time_steps, self.n_bs = self.rsrp_list[self.dataset_idx].shape
+            i = self.dataset_idx
+            if self.config.train_shuffle_bs:
+                perm = self.np_random.permutation(self.n_bs)
+            else:
+                perm = np.arange(self.n_bs)
+            self.rsrp_list[i] = self._rsrp_orig[i][:, perm]
+            self.sinr_list[i] = self._sinr_orig[i][:, perm]
+            self.sinr_norm_list[i] = self._sinr_norm_orig[i][:, perm]
 
         # RSRP and SINR values
         self.s_rsrp = []
@@ -356,7 +379,7 @@ class HandoverEnvPPO(gym.Env):
 
         best_bs = np.argmax(sinr)
 
-        if self.s_pcell[-1] > 0:  # Connected
+        if self.s_pcell[-1] >= 0:  # Connected (-1 = not connected, 0 is a valid BS)
             reward += sinr_norm[self.s_pcell[-1]].item()  # SINR-based reward
             if self.s_pcell[-1] == best_bs:  # Bonus for best BS
                 reward += self.config.rew_const

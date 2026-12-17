@@ -62,6 +62,15 @@ class Config:
     test_deterministic_actions: bool = True  # Test with deterministic actions
     permit_ho_prep_abort: bool = True  # Permit HO preparation abort
 
+    # Training data handling and schedule (Sec. IV-E of the paper)
+    train_random_dataset: bool = True  # Draw a random training trace in each episode
+    train_shuffle_bs: bool = True  # Shuffle the BS indices in each episode
+    two_phase_training: bool = True  # Phase 1: end episodes on RLF only; phase 2: also on PP
+
+    # Held-out test traces: at the training speeds, traces with uid % holdout_mod == 0
+    # are never trained on (0 disables the split)
+    holdout_mod: int = 4
+
     def update(self, config_dict: dict):
         """
         Update the configuration with values from a dictionary.

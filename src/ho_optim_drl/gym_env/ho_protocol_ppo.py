@@ -351,6 +351,7 @@ class HOProcedurePPO:
         self.pp_detected = False
 
         self.tic = 0  # Step counter
+        self._last_rsrp_db = None  # Latest RSRP, used for cell reselection after RLF
 
     def reset(self) -> None:
         """Reset handover simulation."""
@@ -451,6 +452,11 @@ class HOProcedurePPO:
             self.rlf_detected = True
             # print("RLF detected")
         elif self.cntr["rlfr"].reached_max:  # RLF recovery timer expired
+            # Reselect the strongest cell, as the 3GPP reference does through its RRC
+            # measurement. Without this, an RLF outside a handover leaves ncell=None
+            # and the UE never reconnects for the rest of the trace.
+            if self._last_rsrp_db is not None:
+                self.rrc.ncell = int(np.argmax(self._last_rsrp_db))
             # Suitable cell detected, reconnect
             if self.rrc.cell_detected:
                 # Get target cell
@@ -559,6 +565,7 @@ class HOProcedurePPO:
     ) -> dict[str, int | float]:
         """Validate a general handover protocol."""
         tic = self.tic
+        self._last_rsrp_db = rsrp_db
 
         self._reset_flags()
 
