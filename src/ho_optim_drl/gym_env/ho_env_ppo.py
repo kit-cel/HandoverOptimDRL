@@ -356,7 +356,7 @@ class HandoverEnvPPO(gym.Env):
 
         best_bs = np.argmax(sinr)
 
-        if self.s_pcell[-1] > 0:  # Connected
+        if self.s_pcell[-1] >= 0:  # Connected (-1 = not connected, 0 is a valid BS)
             reward += sinr_norm[self.s_pcell[-1]].item()  # SINR-based reward
             if self.s_pcell[-1] == best_bs:  # Bonus for best BS
                 reward += self.config.rew_const
