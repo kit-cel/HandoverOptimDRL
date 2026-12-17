@@ -7,6 +7,7 @@ import os
 from rl_zoo3 import linear_schedule
 from stable_baselines3.common.env_checker import check_env
 from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
 import torch
 import wandb
 
@@ -31,6 +32,25 @@ def get_sweep_config():
             "rew_const": {"values": [0.8, 0.9, 1.0]},
         },
     }
+
+
+class TwoPhaseCallback(BaseCallback):
+    """Two-phase training (Sec. IV-E): in phase 1 episodes end only on RLF,
+    in phase 2 (from switch_step on) they also end on PP."""
+
+    def __init__(self, switch_step: int):
+        super().__init__()
+        self.switch_step = switch_step
+        self.switched = False
+
+    def _on_training_start(self) -> None:
+        self.training_env.set_attr("terminate_on_pp", False)
+
+    def _on_step(self) -> bool:
+        if not self.switched and self.num_timesteps >= self.switch_step:
+            self.training_env.set_attr("terminate_on_pp", True)
+            self.switched = True
+        return True
 
 
 def main(root_path: str) -> int:
@@ -141,7 +161,14 @@ def train_ppo(root_path: str):
     if SAVE_MODEL:
         model.save(model_dir)
 
-    model.learn(total_timesteps=config.n_steps_total, progress_bar=True)
+    callback = (
+        TwoPhaseCallback(config.n_steps_total // 2)
+        if config.two_phase_training
+        else None
+    )
+    model.learn(
+        total_timesteps=config.n_steps_total, progress_bar=True, callback=callback
+    )
 
     if config.use_wandb:
         wandb.finish()
