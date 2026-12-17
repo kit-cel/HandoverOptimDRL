@@ -162,9 +162,6 @@ def train_ppo(root_path: str):
         tensorboard_log=tensorboard_log_dir,
         device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
     )
-    if SAVE_MODEL:
-        model.save(model_dir)
-
     callback = (
         TwoPhaseCallback(config.n_steps_total // 2)
         if config.two_phase_training
@@ -173,6 +170,9 @@ def train_ppo(root_path: str):
     model.learn(
         total_timesteps=config.n_steps_total, progress_bar=True, callback=callback
     )
+
+    if SAVE_MODEL:  # Save the trained model (previously saved before training)
+        model.save(model_dir)
 
     if config.use_wandb:
         wandb.finish()
